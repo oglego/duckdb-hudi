@@ -1678,15 +1678,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "duckdb_hudi"
+name = "duckdb_hudi_meta"
 version = "0.1.0"
 dependencies = [
  "duckdb",
- "futures",
  "hudi",
  "tokio",
  "url",
- "vcpkg",
 ]
 
 [[package]]

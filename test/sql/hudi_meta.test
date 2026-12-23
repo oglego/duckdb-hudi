@@ -1,0 +1,50 @@
+# name: test/sql/hudi_meta.test
+# description: hudi_meta_properties and hudi_meta_commit_stats
+# group: [hudi_meta]
+
+statement error
+SELECT * FROM hudi_meta_properties('fixtures/hudi_table');
+----
+does not exist
+
+require hudi_meta
+
+statement error
+SELECT * FROM hudi_meta_commit_stats(NULL);
+----
+the table path must not be NULL
+
+statement error
+SELECT * FROM hudi_meta_properties('/tmp/hudi_meta_no_such_table');
+----
+hoodie.properties
+
+query TT
+SELECT key, value FROM hudi_meta_properties('fixtures/hudi_table_large')
+WHERE key IN ('hoodie.table.type', 'hoodie.table.version', 'hoodie.table.partition.fields')
+ORDER BY key;
+----
+hoodie.table.partition.fields	city
+hoodie.table.type	COPY_ON_WRITE
+hoodie.table.version	6
+
+# An initial insert commit followed by an upsert commit.
+query TTIIII
+SELECT instant_time, partition_path, num_writes, num_inserts, num_update_writes, num_deletes
+FROM hudi_meta_commit_stats('fixtures/hudi_table_large')
+ORDER BY ALL;
+----
+20261014175139094	chennai	3333	3333	0	0
+20261014175139094	san_francisco	3334	3334	0	0
+20261014175139094	sao_paulo	3333	3333	0	0
+20261014175145446	chennai	3333	0	334	0
+20261014175145446	san_francisco	3334	0	344	0
+20261014175145446	sao_paulo	3333	0	322	0
+
+# Version 6 timelines do not record completion times.
+query TTI
+SELECT action, completion_time, count(*)
+FROM hudi_meta_commit_stats('fixtures/hudi_table_large')
+GROUP BY ALL;
+----
+commit	NULL	6

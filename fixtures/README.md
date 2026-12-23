@@ -1,7 +1,7 @@
 # Test fixtures
 
 `hudi_table/` is a small copy-on-write Hudi table (Hudi table version 6, partitioned by `city`) with 5 rows
-in a single commit. It is what `test/sql/hudi_scan.test` runs against.
+in a single commit. `test/sql/hudi_meta.test` runs against these fixtures.
 
 That table is too small to exercise batching, NULLs, other column types, or updates across commits.
 `scripts/generate_fixture.py` creates a larger table for those cases.
@@ -21,7 +21,7 @@ SQLLogicTest, for example:
 
 ```sql
 query I
-SELECT count(*) FROM hudi_scan('fixtures/hudi_table_large');
+SELECT * FROM hudi_meta_commit_stats('fixtures/hudi_table_large');
 ----
 10000
 ```

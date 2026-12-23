@@ -1,67 +1,46 @@
-# duckdb-hudi
+# hudi_meta
 
 🚧 WORK IN PROGRESS 🚧
 
-Prototype of a native, zero-JVM DuckDB extension written in Rust that allows you to scan Apache Hudi tables directly into DuckDB's high-performance vectorized storage engine. 
+Query the metadata of [Apache Hudi](https://hudi.apache.org/) tables from DuckDB, with no JVM or
+Spark. Written in Rust on [hudi-rs](https://github.com/apache/hudi-rs) and
+[duckdb-rs](https://github.com/duckdb/duckdb-rs).
 
-A DuckDB extension that scans [Apache Hudi](https://hudi.apache.org/) tables directly from SQL. It is
-written in Rust on top of [hudi-rs](https://github.com/apache/hudi-rs) and
-[duckdb-rs](https://github.com/duckdb/duckdb-rs), so there is no JVM or Spark involved.
-
-By leveraging `hudi-rs` and `duckdb-rs` under the hood, this extension bypasses traditional Spark/JVM runtime dependencies entirely, making it ideal for fast, local analytical queries or embedded data lakehouse pipelines.
-
-> **Status: early release (v0.1).** The core read path works, but several features are not
-> implemented yet. Please read [Limitations](#limitations) before relying on it.
+> **Status: early work in progress.** Not yet published to the community repository.
 
 ## Usage
 
-Once published to the community repository:
+Both functions take the table's base path or URI (the directory that contains `.hoodie/`).
 
 ```sql
-INSTALL hudi FROM community;
-LOAD hudi;
+-- Table configuration, one row per property
+SELECT * FROM hudi_meta_properties('/path/to/table');
 
-SELECT city, count(*) AS trips, avg(fare) AS avg_fare
-FROM hudi_scan('/path/to/hudi_table')
-GROUP BY city;
+-- What each commit wrote, one row per write stat
+SELECT instant_time, partition_path,
+       sum(num_inserts) AS inserts,
+       sum(num_update_writes) AS updates,
+       sum(total_write_bytes) AS bytes
+FROM hudi_meta_commit_stats('/path/to/table')
+GROUP BY ALL
+ORDER BY ALL;
 ```
 
-`hudi_scan(path)` takes a single VARCHAR argument: the base path or URI of the table (the directory that
-contains `.hoodie/`). Relative paths are resolved against the process working directory. It reads the
-**latest snapshot** of the table and returns its data columns. Hudi's own metadata columns
-(`_hoodie_commit_time`, `_hoodie_record_key`, and so on) are not included.
-
-Only the columns a query actually uses are read (projection pushdown).
-
-### Type mapping
-
-| Arrow type                                         | DuckDB type                   |
-| -------------------------------------------------- | ----------------------------- |
-| Boolean                                            | BOOLEAN                       |
-| Int8 / Int16 / Int32 / Int64                       | TINYINT / SMALLINT / INTEGER / BIGINT |
-| UInt8 / UInt16 / UInt32 / UInt64                   | UTINYINT / USMALLINT / UINTEGER / UBIGINT |
-| Float32 / Float64                                  | FLOAT / DOUBLE                |
-| Date32                                             | DATE                          |
-| Timestamp (no timezone, any unit)                  | TIMESTAMP (microseconds)      |
-| Timestamp (with timezone, any unit)                | TIMESTAMPTZ (microseconds)    |
-| Utf8 / LargeUtf8 / Utf8View                        | VARCHAR                       |
-| **Anything else** (Decimal, Binary, List, Struct, Map, Date64, Time, ...) | **VARCHAR**, rendered with Arrow's text formatting |
-
-Note in particular that `DECIMAL` columns currently come back as VARCHAR, and nested types are not
-mapped to DuckDB `LIST`/`STRUCT`/`MAP`.
+`hudi_meta_commit_stats` columns: `instant_time`, `completion_time`, `action`, `operation_type`,
+`partition_path`, `file_id`, `file_path`, `prev_commit`, `num_writes`, `num_inserts`,
+`num_update_writes`, `num_deletes`, `total_write_bytes`, `file_size_bytes`, `total_log_records`,
+`total_write_errors`. A value Hudi did not record is NULL.
 
 ## Limitations
 
-- **Latest snapshot only.** No time travel and no incremental queries.
-- **No filter or partition pruning.** `WHERE` clauses are applied by DuckDB after the data is read, so a
-  query always reads every partition's files (for the projected columns).
-- **No Hudi metadata columns.** `_hoodie_*` columns are not exposed.
-- **Single-threaded scan.**
-- **Tested only against copy-on-write tables** (Hudi table version 6). Merge-on-read tables and other
-  table versions have not been tested.
-- **Object storage is untested.** Non-local URIs (for example `s3://`) are passed through to hudi-rs, but
-  no storage options are configurable from SQL and DuckDB secrets are not used.
-- No `DECIMAL` or nested-type support (see the type mapping above).
+- **Active timeline only.** Archived commits are not included, so totals may not cover the table's
+  whole history.
+- **Completed `commit`, `deltacommit` and `replacecommit` instants only.** Pending operations,
+  rollbacks, cleans and instants with other action names are not listed.
+- **Writes only.** Files removed by a `replacecommit` are not reported, and a commit that wrote
+  nothing produces no rows.
+- All rows are built in memory when the query is planned.
+- Object storage is untested, and storage options cannot be set from SQL.
 
 ## Building
 
@@ -75,7 +54,7 @@ make configure
 make debug      # or: make release
 ```
 
-The loadable extension is written to `build/debug/extension/hudi/hudi.duckdb_extension`
+The loadable extension is written to `build/debug/extension/hudi_meta/hudi_meta.duckdb_extension`
 (`build/release/...` for release builds). To try it, start DuckDB with `-unsigned`:
 
 ```shell
@@ -83,8 +62,8 @@ duckdb -unsigned
 ```
 
 ```sql
-LOAD './build/debug/extension/hudi/hudi.duckdb_extension';
-SELECT count(*) FROM hudi_scan('fixtures/hudi_table');
+LOAD './build/debug/extension/hudi_meta/hudi_meta.duckdb_extension';
+SELECT * FROM hudi_meta_commit_stats('fixtures/hudi_table');
 ```
 
 ### DuckDB version
@@ -97,7 +76,7 @@ for. The target version must be kept consistent between `TARGET_DUCKDB_VERSION` 
 ## Testing
 
 Tests are [SQLLogicTests](https://duckdb.org/dev/sqllogictest/intro) in `test/sql/`, run against the
-small Hudi table in `fixtures/hudi_table`:
+Hudi tables in `fixtures/`:
 
 ```shell
 make test_debug     # or: make test_release

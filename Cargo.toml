@@ -1,16 +1,16 @@
 [package]
-name = "duckdb_hudi"
+name = "duckdb_hudi_meta"
 version = "0.1.0"
 edition = "2021"
-description = "DuckDB extension for scanning Apache Hudi tables, built on hudi-rs"
+description = "DuckDB extension for querying Apache Hudi table metadata, built on hudi-rs"
 license = "MIT"
 repository = "https://github.com/oglego/duckdb-hudi"
 readme = "README.md"
 
 # The extension-ci-tools Makefiles expect the library to be named after the extension
-# (`libhudi.so` / `libhudi.dylib` / `hudi.dll`), so the lib name differs from the package name.
+# (`libhudi_meta.so` / `libhudi_meta.dylib` / `hudi_meta.dll`), so the lib name differs from the package name.
 [lib]
-name = "hudi"
+name = "hudi_meta"
 crate-type = ["cdylib"]
 
 [profile.release]
@@ -19,7 +19,7 @@ strip = true
 
 [dependencies]
 duckdb = { version = "~1.10506.0", features = ["loadable-extension"] }
-# Renamed so it does not clash with this crate's own lib name (`hudi`).
+# Renamed so it does not clash with the `hudi` extension name.
 #
 # `default-features = false` drops hudi-rs's `spill-rocksdb` feature. It bundles RocksDB, which
 # needs libclang (bindgen) and a C++ toolchain at build time and is not available in the
@@ -27,6 +27,4 @@ duckdb = { version = "~1.10506.0", features = ["loadable-extension"] }
 # `hoodie.memory.merge.max.size` fails with an error instead of spilling to disk.
 hudi_rs = { package = "hudi", git = "https://github.com/apache/hudi-rs", rev = "3abc4d5172434d58071ea8cd0ca5b6dbb5e191c7", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread"] }
-futures = "0.3"
 url = "2"
-vcpkg = "0.2.15"
